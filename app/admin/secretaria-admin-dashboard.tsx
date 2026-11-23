@@ -7,7 +7,6 @@ import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -166,7 +165,7 @@ function NovoUsuarioProjetoDialog({
   onCreated: (credential: Credential) => void
 }) {
   const router = useRouter()
-  const [projetoIds, setProjetoIds] = useState<number[]>([])
+  const [projetoIds, setProjetoIds] = useState<string[]>([])
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [isPending, startTransition] = useTransition()
@@ -177,15 +176,11 @@ function NovoUsuarioProjetoDialog({
     setEmail('')
   }
 
-  function toggleProjeto(id: number) {
-    setProjetoIds((atual) => (atual.includes(id) ? atual.filter((item) => item !== id) : [...atual, id]))
-  }
-
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     startTransition(async () => {
       try {
-        const credential = await createProjetoUser(username, email, null, projetoIds)
+        const credential = await createProjetoUser(username, email, null, projetoIds.map(Number))
         resetForm()
         onOpenChange(false)
         onCreated(credential)
@@ -211,33 +206,30 @@ function NovoUsuarioProjetoDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <Label>Projetos (opcional)</Label>
-            {projetos.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Nenhum projeto cadastrado ainda. O responsável será criado sem projeto vinculado e poderá ser vinculado depois.
-              </p>
-            ) : (
-              <>
-                <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-lg border border-border p-2">
-                  {projetos.map((p) => {
-                    const checked = projetoIds.includes(p.id)
-                    return (
-                      <label
-                        key={p.id}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted/60"
-                      >
-                        <Checkbox checked={checked} onCheckedChange={() => toggleProjeto(p.id)} />
-                        <span className="text-foreground">{p.nome}</span>
-                      </label>
-                    )
-                  })}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {projetoIds.length === 0
-                    ? 'Nenhum projeto selecionado (você poderá vincular projetos depois).'
-                    : `${projetoIds.length} projeto${projetoIds.length === 1 ? '' : 's'} selecionado${projetoIds.length === 1 ? '' : 's'}.`}
-                </p>
-              </>
+            <Label htmlFor="novo-usuario-projeto-secretaria">Projeto</Label>
+            <Select multiple value={projetoIds} onValueChange={(values) => setProjetoIds(values)}>
+              <SelectTrigger id="novo-usuario-projeto-secretaria" className="w-full">
+                <SelectValue placeholder="Selecione o projeto">
+                  {(values: string[]) =>
+                    values.length > 0
+                      ? values
+                          .map((v) => projetos.find((p) => String(p.id) === v)?.nome)
+                          .filter(Boolean)
+                          .join(', ')
+                      : null
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {projetos.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {projetos.length === 0 && (
+              <p className="text-xs text-muted-foreground">Nenhum projeto cadastrado ainda nesta secretaria.</p>
             )}
           </div>
 
