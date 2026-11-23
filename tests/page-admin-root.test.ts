@@ -39,10 +39,11 @@ describe('app/admin/page (autorização de entrada)', () => {
     await expect(AdminPage()).rejects.toMatchObject({ path: '/' })
   })
 
-  it('redireciona para "/" quando o responsável de projeto não tem nenhum projeto', async () => {
-    getSessionMock.mockResolvedValue({ userId: 1, username: 'joao', role: 'projeto_admin', secretariaId: null, projetoIds: [] })
+  it('não redireciona quando o responsável de projeto não tem nenhum projeto (mostra "Meus projetos" vazio)', async () => {
+    getSessionMock.mockResolvedValue({ userId: 1, username: 'joao', role: 'projeto_admin', secretariaId: 10, projetoIds: [] })
 
-    await expect(AdminPage()).rejects.toMatchObject({ path: '/' })
+    await expect(AdminPage()).resolves.toBeTruthy()
+    expect(redirectMock).not.toHaveBeenCalled()
   })
 
   it('redireciona direto para o projeto quando o responsável tem apenas um projeto', async () => {

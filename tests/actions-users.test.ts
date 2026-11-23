@@ -21,13 +21,18 @@ const {
       update: vi.fn(),
       delete: vi.fn(),
     },
+    secretaria: {
+      findUnique: vi.fn(),
+    },
     projeto: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
     },
     projetoResponsavel: {
       create: vi.fn(),
       delete: vi.fn(),
       findUnique: vi.fn(),
+      count: vi.fn(),
     },
     auditLog: {
       create: vi.fn(),
@@ -162,11 +167,15 @@ describe('ações de usuários e credenciais', () => {
   })
 
   describe('usuário responsável de projeto (projeto_admin)', () => {
-    it('permite ao super admin criar o usuário do projeto', async () => {
-      prismaMock.projeto.findUnique.mockResolvedValue({ id: 20, secretariaId: 10 })
+    it('permite ao super admin criar o usuário do projeto com um, múltiplos ou nenhum projeto', async () => {
+      prismaMock.secretaria.findUnique.mockResolvedValue({ id: 10 })
+      prismaMock.projeto.findMany.mockResolvedValue([
+        { id: 20, secretariaId: 10 },
+        { id: 21, secretariaId: 10 },
+      ])
       prismaMock.user.create.mockResolvedValue({ id: 40 })
 
-      await expect(createProjetoUser('  joao.responsavel  ', '  joao@prefeitura.gov.br  ', 20)).resolves.toEqual({
+      await expect(createProjetoUser('  joao.responsavel  ', '  joao@prefeitura.gov.br  ', 10, [20, 21, 20])).resolves.toEqual({
         username: 'joao.responsavel',
         password: 'mudar123',
       })
@@ -177,24 +186,51 @@ describe('ações de usuários e credenciais', () => {
           passwordHash: 'hash-gerado',
           mustChangePassword: true,
           role: 'projeto_admin',
-          projetosResponsavel: { create: { projetoId: 20 } },
+          secretariaId: 10,
+          projetosResponsavel: { create: [{ projetoId: 20 }, { projetoId: 21 }] },
+        },
+      })
+      expect(revalidatePathMock).toHaveBeenCalledWith('/admin/projetos/20')
+      expect(revalidatePathMock).toHaveBeenCalledWith('/admin/projetos/21')
+
+      // Criação sem projeto vinculado (projetoIds vazio)
+      prismaMock.user.create.mockClear()
+      prismaMock.projeto.findMany.mockClear()
+      await expect(createProjetoUser('maria.responsavel', 'maria@prefeitura.gov.br', 10, [])).resolves.toEqual({
+        username: 'maria.responsavel',
+        password: 'mudar123',
+      })
+      expect(prismaMock.projeto.findMany).not.toHaveBeenCalled()
+      expect(prismaMock.user.create).toHaveBeenCalledWith({
+        data: {
+          username: 'maria.responsavel',
+          email: 'maria@prefeitura.gov.br',
+          passwordHash: 'hash-gerado',
+          mustChangePassword: true,
+          role: 'projeto_admin',
+          secretariaId: 10,
         },
       })
     })
 
-    it('permite ao admin da secretaria dona do projeto criar o usuário, e bloqueia para outra secretaria', async () => {
+    it('permite ao admin da secretaria criar responsável com ou sem projetos da própria secretaria, e bloqueia projetos de outra secretaria', async () => {
       requireSessionMock.mockResolvedValue({ userId: 3, username: 'secretaria', role: 'secretaria_admin', secretariaId: 10 })
-      prismaMock.projeto.findUnique.mockResolvedValue({ id: 20, secretariaId: 10 })
+      prismaMock.projeto.findMany.mockResolvedValue([{ id: 20, secretariaId: 10 }])
       prismaMock.user.create.mockResolvedValue({ id: 40 })
 
-      await expect(createProjetoUser('joao.responsavel', 'joao@prefeitura.gov.br', 20)).resolves.toEqual({
+      await expect(createProjetoUser('joao.responsavel', 'joao@prefeitura.gov.br', null, [20])).resolves.toEqual({
         username: 'joao.responsavel',
         password: 'mudar123',
       })
 
-      prismaMock.projeto.findUnique.mockResolvedValue({ id: 21, secretariaId: 99 })
-      await expect(createProjetoUser('joao.responsavel', 'joao@prefeitura.gov.br', 21)).rejects.toThrow(
-        'Você não tem permissão para gerenciar o usuário deste projeto.',
+      await expect(createProjetoUser('maria.sem.projeto', 'maria@prefeitura.gov.br', null, [])).resolves.toEqual({
+        username: 'maria.sem.projeto',
+        password: 'mudar123',
+      })
+
+      prismaMock.projeto.findMany.mockResolvedValue([{ id: 21, secretariaId: 99 }])
+      await expect(createProjetoUser('joao.responsavel', 'joao@prefeitura.gov.br', null, [21])).rejects.toThrow(
+        'Todos os projetos precisam ser da secretaria do responsável.',
       )
     })
 
@@ -204,6 +240,7 @@ describe('ações de usuários e credenciais', () => {
         id: 40,
         username: 'joao.responsavel',
         role: 'projeto_admin',
+        secretariaId: 10,
         projetosResponsavel: [],
       })
 
@@ -228,6 +265,7 @@ describe('ações de usuários e credenciais', () => {
         id: 40,
         username: 'joao.responsavel',
         role: 'projeto_admin',
+        secretariaId: 10,
         projetosResponsavel: [{ projeto: { id: 20, secretariaId: 10 } }],
       })
 
@@ -243,6 +281,7 @@ describe('ações de usuários e credenciais', () => {
         id: 40,
         username: 'joao.responsavel',
         role: 'projeto_admin',
+        secretariaId: 77,
         projetosResponsavel: [{ projeto: { id: 99, secretariaId: 77 } }],
       })
 
@@ -279,6 +318,7 @@ describe('ações de usuários e credenciais', () => {
         id: 40,
         username: 'joao.responsavel',
         role: 'projeto_admin',
+        secretariaId: 10,
         projetosResponsavel: [{ projeto: { id: 21, secretariaId: 10 } }],
       })
       await expect(assignProjetoUser(40, 21)).rejects.toThrow('Este usuário já é responsável por este projeto.')
@@ -286,9 +326,10 @@ describe('ações de usuários e credenciais', () => {
       expect(prismaMock.projetoResponsavel.create).not.toHaveBeenCalled()
     })
 
-    it('remove o responsável de um projeto específico, sem afetar os outros projetos dele, para super admin e secretaria dona', async () => {
+    it('remove o responsável de um projeto específico quando ele possui mais de um projeto, sem afetar os outros projetos dele', async () => {
       prismaMock.projeto.findUnique.mockResolvedValue({ id: 21, secretariaId: 10 })
       prismaMock.projetoResponsavel.findUnique.mockResolvedValue({ id: 5, userId: 40, projetoId: 21 })
+      prismaMock.projetoResponsavel.count.mockResolvedValue(2)
 
       await unassignProjetoUser(40, 21)
 
@@ -308,6 +349,17 @@ describe('ações de usuários e credenciais', () => {
       requireSessionMock.mockResolvedValue({ userId: 3, username: 'secretaria', role: 'secretaria_admin', secretariaId: 10 })
       await unassignProjetoUser(40, 21)
       expect(prismaMock.projetoResponsavel.delete).toHaveBeenCalledTimes(2)
+    })
+
+    it('bloqueia remover o último projeto vinculado ao responsável', async () => {
+      prismaMock.projeto.findUnique.mockResolvedValue({ id: 21, secretariaId: 10 })
+      prismaMock.projetoResponsavel.findUnique.mockResolvedValue({ id: 5, userId: 40, projetoId: 21 })
+      prismaMock.projetoResponsavel.count.mockResolvedValue(1)
+
+      await expect(unassignProjetoUser(40, 21)).rejects.toThrow(
+        'O responsável precisa ter ao menos um projeto. Vincule outro projeto antes de remover este.',
+      )
+      expect(prismaMock.projetoResponsavel.delete).not.toHaveBeenCalled()
     })
 
     it('bloqueia secretaria de remover responsável de projeto de outra secretaria', async () => {

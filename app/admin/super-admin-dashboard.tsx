@@ -19,6 +19,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Combobox,
   ComboboxContent,
@@ -242,6 +243,7 @@ function NovoUsuarioDialog({
   const [cargo, setCargo] = useState<Cargo>('secretario')
   const [secretariaFiltroId, setSecretariaFiltroId] = useState('')
   const [alvoId, setAlvoId] = useState('')
+  const [projetoIds, setProjetoIds] = useState<number[]>([])
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [isPending, startTransition] = useTransition()
@@ -260,19 +262,26 @@ function NovoUsuarioDialog({
     setCargo('secretario')
     setSecretariaFiltroId('')
     setAlvoId('')
+    setProjetoIds([])
     setUsername('')
     setEmail('')
   }
 
+  function toggleProjeto(id: number) {
+    setProjetoIds((atual) => (atual.includes(id) ? atual.filter((item) => item !== id) : [...atual, id]))
+  }
+
+  const secretariaEscolhida = cargo === 'secretario' ? alvoId : secretariaFiltroId
+
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    if (!alvoId) return
+    if (!secretariaEscolhida) return
     startTransition(async () => {
       try {
         const credential =
           cargo === 'secretario'
             ? await createSecretariaUser(username, email, Number(alvoId))
-            : await createProjetoUser(username, email, Number(alvoId))
+            : await createProjetoUser(username, email, Number(secretariaFiltroId), projetoIds)
         resetForm()
         onOpenChange(false)
         onCreated(credential)
@@ -305,6 +314,7 @@ function NovoUsuarioDialog({
                 setCargo((value ?? 'secretario') as Cargo)
                 setSecretariaFiltroId('')
                 setAlvoId('')
+                setProjetoIds([])
               }}
             >
               <SelectTrigger id="novo-usuario-cargo" className="w-full">
@@ -318,7 +328,7 @@ function NovoUsuarioDialog({
             <p className="text-xs text-muted-foreground">
               {cargo === 'secretario'
                 ? 'Pode criar projetos e usuários responsáveis dentro da secretaria.'
-                : 'Só acompanha os projetos designados a ele. Não pode criar projetos nem usuários.'}
+                : 'Só acompanha os projetos designados a ele. Não pode criar usuários.'}
             </p>
           </div>
 
@@ -346,30 +356,40 @@ function NovoUsuarioDialog({
                 value={secretariaFiltroId}
                 onChange={(next) => {
                   setSecretariaFiltroId(next)
-                  setAlvoId('')
+                  setProjetoIds([])
                 }}
               />
 
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="novo-usuario-projeto">Projeto</Label>
-                <Select value={alvoId} onValueChange={(value) => setAlvoId(value ?? '')} disabled={!secretariaFiltroId}>
-                  <SelectTrigger id="novo-usuario-projeto" className="w-full">
-                    <SelectValue
-                      placeholder={secretariaFiltroId ? 'Selecione o projeto' : 'Selecione a secretaria primeiro'}
-                    >
-                      {(value: string | null) => (value ? projetosDaSecretaria.find((p) => String(p.id) === value)?.nome : null)}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projetosDaSecretaria.map((p) => (
-                      <SelectItem key={p.id} value={String(p.id)}>
-                        {p.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {secretariaFiltroId && projetosDaSecretaria.length === 0 && (
-                  <p className="text-xs text-muted-foreground">Essa secretaria ainda não tem projetos cadastrados.</p>
+                <Label>Projetos (opcional)</Label>
+                {!secretariaFiltroId ? (
+                  <p className="text-xs text-muted-foreground">Selecione a secretaria primeiro para listar os projetos disponíveis.</p>
+                ) : projetosDaSecretaria.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Essa secretaria ainda não tem projetos cadastrados. O responsável será criado sem projeto vinculado.
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-lg border border-border p-2">
+                      {projetosDaSecretaria.map((p) => {
+                        const checked = projetoIds.includes(p.id)
+                        return (
+                          <label
+                            key={p.id}
+                            className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted/60"
+                          >
+                            <Checkbox checked={checked} onCheckedChange={() => toggleProjeto(p.id)} />
+                            <span className="text-foreground">{p.nome}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {projetoIds.length === 0
+                        ? 'Nenhum projeto selecionado (você poderá vincular projetos depois).'
+                        : `${projetoIds.length} projeto${projetoIds.length === 1 ? '' : 's'} selecionado${projetoIds.length === 1 ? '' : 's'}.`}
+                    </p>
+                  </>
                 )}
               </div>
             </>
@@ -400,7 +420,7 @@ function NovoUsuarioDialog({
 
           <Button
             type="submit"
-            disabled={isPending || !alvoId || !username.trim() || !email.trim()}
+            disabled={isPending || !secretariaEscolhida || !username.trim() || !email.trim()}
             className="mt-1 gap-1.5"
           >
             <KeyRound className="size-3.5" />

@@ -10,9 +10,8 @@ export default async function AdminPage() {
   const session = await getSession()
   if (!session) redirect('/')
 
-  if (session.role === 'projeto_admin') {
-    if (session.projetoIds.length === 0) redirect('/')
-    if (session.projetoIds.length === 1) redirect(`/admin/projetos/${session.projetoIds[0]}`)
+  if (session.role === 'projeto_admin' && session.projetoIds.length === 1) {
+    redirect(`/admin/projetos/${session.projetoIds[0]}`)
   }
 
   return (

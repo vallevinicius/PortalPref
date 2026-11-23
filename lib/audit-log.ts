@@ -136,6 +136,7 @@ const AUDIT_DETAIL_LABELS: Record<string, string> = {
   dataReferencia: 'Data de referência',
   secretariaId: 'Secretaria relacionada',
   projetoId: 'Projeto relacionado',
+  projetoIds: 'Projetos vinculados',
   indicadorId: 'Indicador relacionado',
   targetUserId: 'Usuário afetado',
   page: 'Página consultada',
@@ -178,6 +179,9 @@ function formatDetailValue(key: string, value: unknown) {
   if (key === 'pageSize' && typeof value === 'number') return `${value} itens`
   if (['secretariaId', 'projetoId', 'indicadorId', 'targetUserId', 'actorUserId'].includes(key) && typeof value === 'number') {
     return `ID ${value}`
+  }
+  if (key === 'projetoIds' && Array.isArray(value)) {
+    return value.length === 0 ? 'Nenhum' : value.map((id) => `ID ${id}`).join(', ')
   }
   if (typeof value === 'boolean') return value ? 'Sim' : 'Não'
   if (typeof value === 'object') return JSON.stringify(value)

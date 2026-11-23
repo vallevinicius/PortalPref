@@ -133,10 +133,63 @@ export async function createSuperAdmin(username: string, email: string, canEdit:
   return { username: trimmed, password }
 }
 
-export async function createProjetoUser(username: string, email: string, projetoId: number) {
+// Secretaria efetiva de um responsável de projeto: o campo do próprio usuário e, para contas
+// antigas ainda sem ele preenchido, a secretaria dos projetos que ele já tem.
+function secretariaDoResponsavel(target: {
+  secretariaId?: number | null
+  projetosResponsavel: { projeto: { secretariaId: number } }[]
+}): number | null {
+  return target.secretariaId ?? target.projetosResponsavel[0]?.projeto.secretariaId ?? null
+}
+
+// Resolve a secretaria do novo responsável: o secretário só cria na própria secretaria;
+// o admin supremo escolhe uma secretaria existente.
+async function resolveSecretariaDoNovoResponsavel(secretariaId: number | null, session: SessionPayload) {
+  if (session.role === 'secretaria_admin') {
+    if (!session.secretariaId) {
+      throw new UnauthorizedError('Sua conta não está vinculada a uma secretaria.')
+    }
+    if (secretariaId !== null && secretariaId !== session.secretariaId) {
+      throw new UnauthorizedError('Você só pode criar responsáveis na sua secretaria.')
+    }
+    return session.secretariaId
+  }
+
+  if (secretariaId === null || !Number.isInteger(secretariaId)) {
+    throw new Error('Selecione a secretaria do responsável.')
+  }
+  const secretaria = await prisma.secretaria.findUnique({ where: { id: secretariaId }, select: { id: true } })
+  if (!secretaria) {
+    throw new Error('Secretaria não encontrada.')
+  }
+  return secretaria.id
+}
+
+// Cria um responsável de projeto vinculado a uma secretaria e a zero, um ou vários projetos
+// dela. Todos os projetos informados precisam ser da mesma secretaria do responsável.
+export async function createProjetoUser(
+  username: string,
+  email: string,
+  secretariaId: number | null,
+  projetoIds: number[] = [],
+) {
   const session = await requireSession('super_admin', 'secretaria_admin')
   assertCanEdit(session)
-  const projeto = await assertProjetoOwnership(projetoId, session)
+  const targetSecretariaId = await resolveSecretariaDoNovoResponsavel(secretariaId, session)
+
+  const ids = Array.from(new Set(projetoIds))
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) {
+    throw new Error('Projeto inválido.')
+  }
+  if (ids.length > 0) {
+    const projetos = await prisma.projeto.findMany({ where: { id: { in: ids } }, select: { id: true, secretariaId: true } })
+    if (projetos.length !== ids.length) {
+      throw new Error('Projeto não encontrado.')
+    }
+    if (projetos.some((p) => p.secretariaId !== targetSecretariaId)) {
+      throw new UnauthorizedError('Todos os projetos precisam ser da secretaria do responsável.')
+    }
+  }
 
   const trimmed = username.trim()
   if (!trimmed) {
@@ -159,7 +212,8 @@ export async function createProjetoUser(username: string, email: string, projeto
         passwordHash,
         mustChangePassword: true,
         role: UserRole.projeto_admin,
-        projetosResponsavel: { create: { projetoId } },
+        secretariaId: targetSecretariaId,
+        ...(ids.length > 0 ? { projetosResponsavel: { create: ids.map((projetoId) => ({ projetoId })) } } : {}),
       },
     })
   } catch (err) {
@@ -172,12 +226,13 @@ export async function createProjetoUser(username: string, email: string, projeto
     entityType: 'user',
     entityId: createdUser?.id,
     targetUserId: createdUser?.id,
-    details: { role: UserRole.projeto_admin, projetoId, secretariaId: projeto.secretariaId },
+    details: { role: UserRole.projeto_admin, projetoIds: ids, secretariaId: targetSecretariaId },
   })
 
   revalidatePath('/admin')
-  revalidatePath(`/admin/secretarias/${projeto.secretariaId}`)
-  revalidatePath(`/admin/projetos/${projetoId}`)
+  revalidatePath('/admin/usuarios')
+  revalidatePath(`/admin/secretarias/${targetSecretariaId}`)
+  for (const projetoId of ids) revalidatePath(`/admin/projetos/${projetoId}`)
 
   return { username: trimmed, password }
 }
@@ -193,6 +248,7 @@ export async function assignProjetoUser(userId: number, projetoId: number) {
       id: true,
       username: true,
       role: true,
+      secretariaId: true,
       projetosResponsavel: { select: { projeto: { select: { id: true, secretariaId: true } } } },
     },
   })
@@ -205,11 +261,19 @@ export async function assignProjetoUser(userId: number, projetoId: number) {
     throw new Error('Este usuário já é responsável por este projeto.')
   }
 
-  if (target.projetosResponsavel.some((link) => link.projeto.secretariaId !== projeto.secretariaId)) {
-    throw new UnauthorizedError('Este usuário já é responsável por projetos de outra secretaria.')
+  const secretariaDoUsuario = secretariaDoResponsavel(target)
+  if (
+    (secretariaDoUsuario !== null && secretariaDoUsuario !== projeto.secretariaId) ||
+    target.projetosResponsavel.some((link) => link.projeto.secretariaId !== projeto.secretariaId)
+  ) {
+    throw new UnauthorizedError('Este usuário pertence a outra secretaria.')
   }
 
   await prisma.projetoResponsavel.create({ data: { userId, projetoId } })
+  // Contas antigas sem secretaria gravada passam a tê-la a partir deste vínculo.
+  if (target.secretariaId == null) {
+    await prisma.user.update({ where: { id: userId }, data: { secretariaId: projeto.secretariaId } })
+  }
 
   await recordAuditLog({
     actorUserId: session.userId,
@@ -240,6 +304,12 @@ export async function unassignProjetoUser(userId: number, projetoId: number) {
     throw new Error('Este usuário não é responsável por este projeto.')
   }
 
+  // Depois de vinculado, o responsável precisa manter ao menos um projeto.
+  const totalDeProjetos = await prisma.projetoResponsavel.count({ where: { userId } })
+  if (totalDeProjetos <= 1) {
+    throw new Error('O responsável precisa ter ao menos um projeto. Vincule outro projeto antes de remover este.')
+  }
+
   await prisma.projetoResponsavel.delete({ where: { id: link.id } })
 
   await recordAuditLog({
@@ -259,7 +329,7 @@ export async function unassignProjetoUser(userId: number, projetoId: number) {
 // Encontra o usuário-alvo e garante que quem está chamando pode gerenciá-lo:
 // super_admin gerencia secretário e responsável de projeto de qualquer secretaria (e, com
 // allowSuperAdminTarget, também outros admins supremos); secretaria_admin só gerencia
-// responsáveis de projeto cujos projetos são todos da própria secretaria.
+// responsáveis de projeto da própria secretaria (inclusive os que ainda não têm projeto).
 async function getManageableUser(userId: number, session: SessionPayload, options: { allowSuperAdminTarget?: boolean } = {}) {
   const target = await prisma.user.findUnique({
     where: { id: userId },
@@ -268,6 +338,7 @@ async function getManageableUser(userId: number, session: SessionPayload, option
       username: true,
       email: true,
       role: true,
+      secretariaId: true,
       projetosResponsavel: { select: { projeto: { select: { secretariaId: true } } } },
     },
   })
@@ -287,7 +358,8 @@ async function getManageableUser(userId: number, session: SessionPayload, option
 
   if (
     target.role !== UserRole.projeto_admin ||
-    target.projetosResponsavel.length === 0 ||
+    session.secretariaId == null ||
+    secretariaDoResponsavel({ secretariaId: target.secretariaId, projetosResponsavel: target.projetosResponsavel }) !== session.secretariaId ||
     !target.projetosResponsavel.every((link) => link.projeto.secretariaId === session.secretariaId)
   ) {
     throw new UnauthorizedError('Você só pode gerenciar responsáveis de projetos da sua secretaria.')
@@ -408,7 +480,8 @@ export async function enviarRedefinicaoSenha(userId: number) {
 
 // Troca o cargo de um secretário <-> responsável de projeto. Só o admin supremo faz isso.
 // Para virar secretário é preciso informar a secretaria; para virar responsável de projeto,
-// o projeto. Os vínculos antigos (projetos) são removidos ao virar secretário.
+// o projeto (o responsável passa a pertencer à secretaria desse projeto). Os vínculos
+// antigos (projetos) são removidos ao virar secretário.
 export async function updateUserRole(
   userId: number,
   novoCargo: 'secretaria_admin' | 'projeto_admin',
@@ -441,10 +514,10 @@ export async function updateUserRole(
       prisma.user.update({ where: { id: userId }, data: { role: UserRole.secretaria_admin, secretariaId: destinoId } }),
     ])
   } else {
-    const projeto = await prisma.projeto.findUnique({ where: { id: destinoId }, select: { id: true } })
+    const projeto = await prisma.projeto.findUnique({ where: { id: destinoId }, select: { id: true, secretariaId: true } })
     if (!projeto) return { error: 'Selecione o projeto sob responsabilidade do usuário.' }
     await prisma.$transaction([
-      prisma.user.update({ where: { id: userId }, data: { role: UserRole.projeto_admin, secretariaId: null } }),
+      prisma.user.update({ where: { id: userId }, data: { role: UserRole.projeto_admin, secretariaId: projeto.secretariaId } }),
       prisma.projetoResponsavel.create({ data: { userId, projetoId: destinoId } }),
     ])
   }

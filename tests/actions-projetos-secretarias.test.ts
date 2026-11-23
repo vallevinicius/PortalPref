@@ -253,7 +253,34 @@ describe('responsável de projeto (projeto_admin) criando um projeto novo', () =
     expect(result).toEqual({ id: 22 })
   })
 
-  it('rejeita quando o responsável ainda não tem nenhum projeto vinculado', async () => {
+  it('permite criar projeto usando a secretaria da própria conta mesmo quando ainda não tem projetos vinculados', async () => {
+    requireSessionMock.mockResolvedValue({
+      userId: 40,
+      username: 'joao.responsavel',
+      role: 'projeto_admin',
+      secretariaId: 10,
+      projetoIds: [],
+    })
+
+    const result = await createProjeto('Projeto novo', '', 'Fulana de Tal', '(22) 90000-0000', 30)
+
+    expect(prismaMock.projeto.findUnique).not.toHaveBeenCalled()
+    expect(prismaMock.projeto.create).toHaveBeenCalledWith({
+      data: {
+        secretariaId: 10,
+        nome: 'Projeto novo',
+        descricao: null,
+        responsavelNome: 'Fulana de Tal',
+        responsavelTelefone: '(22) 90000-0000',
+        prazoAtualizacaoDias: 30,
+        createdBy: 40,
+        responsaveis: { create: { userId: 40 } },
+      },
+    })
+    expect(result).toEqual({ id: 22 })
+  })
+
+  it('rejeita quando o responsável legado não tem secretaria na conta nem projeto vinculado', async () => {
     requireSessionMock.mockResolvedValue({
       userId: 40,
       username: 'joao.responsavel',

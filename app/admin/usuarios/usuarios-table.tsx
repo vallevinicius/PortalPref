@@ -118,7 +118,7 @@ function ProjetosDoUsuario({ usuario, projetosDaSecretaria }: { usuario: Usuario
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => handleRemove(projeto.id)}
-                disabled={pendingId === projeto.id || (usuario.projetos.length === 1 && projetosDisponiveis.length === 0)}
+                disabled={pendingId === projeto.id || usuario.projetos.length <= 1}
                 aria-label={`Remover ${projeto.nome}`}
               >
                 <X className="size-3.5" />
