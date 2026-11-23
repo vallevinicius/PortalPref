@@ -109,7 +109,7 @@ function NovaSecretariaDialog({
         <DialogHeader>
           <DialogTitle>Nova secretaria</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="nova-secretaria-select">Secretaria</Label>
             <Select value={selecionado} onValueChange={(value) => setSelecionado(value ?? '')}>
@@ -300,7 +300,7 @@ function NovoUsuarioDialog({
         <DialogHeader>
           <DialogTitle>Novo usuário</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="novo-usuario-cargo">Cargo</Label>
             <Select
@@ -355,7 +355,7 @@ function NovoUsuarioDialog({
                 }}
               />
 
-              <div className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <Label htmlFor="novo-usuario-projeto">Projeto</Label>
                 <Select
                   multiple
@@ -622,7 +622,7 @@ function NovoSuperAdminDialog({
         <DialogHeader>
           <DialogTitle>Novo usuário supremo</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="novo-supremo-nome">Usuário de acesso</Label>
             <Input id="novo-supremo-nome" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Ex.: viceprefeita" required />

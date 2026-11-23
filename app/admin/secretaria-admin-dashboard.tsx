@@ -204,8 +204,8 @@ function NovoUsuarioProjetoDialog({
         <DialogHeader>
           <DialogTitle>Novo usuário</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor="novo-usuario-projeto-secretaria">Projeto</Label>
             <Select multiple value={projetoIds} onValueChange={(values) => setProjetoIds(values)}>
               <SelectTrigger id="novo-usuario-projeto-secretaria" className="w-full">
