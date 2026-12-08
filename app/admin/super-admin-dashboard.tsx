@@ -109,7 +109,7 @@ function NovaSecretariaDialog({
         <DialogHeader>
           <DialogTitle>Nova secretaria</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="nova-secretaria-select">Secretaria</Label>
             <Select value={selecionado} onValueChange={(value) => setSelecionado(value ?? '')}>
@@ -242,6 +242,7 @@ function NovoUsuarioDialog({
   const [cargo, setCargo] = useState<Cargo>('secretario')
   const [secretariaFiltroId, setSecretariaFiltroId] = useState('')
   const [alvoId, setAlvoId] = useState('')
+  const [projetoIds, setProjetoIds] = useState<string[]>([])
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [isPending, startTransition] = useTransition()
@@ -260,19 +261,22 @@ function NovoUsuarioDialog({
     setCargo('secretario')
     setSecretariaFiltroId('')
     setAlvoId('')
+    setProjetoIds([])
     setUsername('')
     setEmail('')
   }
 
+  const secretariaEscolhida = cargo === 'secretario' ? alvoId : secretariaFiltroId
+
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    if (!alvoId) return
+    if (!secretariaEscolhida) return
     startTransition(async () => {
       try {
         const credential =
           cargo === 'secretario'
             ? await createSecretariaUser(username, email, Number(alvoId))
-            : await createProjetoUser(username, email, Number(alvoId))
+            : await createProjetoUser(username, email, Number(secretariaFiltroId), projetoIds.map(Number))
         resetForm()
         onOpenChange(false)
         onCreated(credential)
@@ -296,7 +300,7 @@ function NovoUsuarioDialog({
         <DialogHeader>
           <DialogTitle>Novo usuário</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="novo-usuario-cargo">Cargo</Label>
             <Select
@@ -305,6 +309,7 @@ function NovoUsuarioDialog({
                 setCargo((value ?? 'secretario') as Cargo)
                 setSecretariaFiltroId('')
                 setAlvoId('')
+                setProjetoIds([])
               }}
             >
               <SelectTrigger id="novo-usuario-cargo" className="w-full">
@@ -318,7 +323,7 @@ function NovoUsuarioDialog({
             <p className="text-xs text-muted-foreground">
               {cargo === 'secretario'
                 ? 'Pode criar projetos e usuários responsáveis dentro da secretaria.'
-                : 'Só acompanha os projetos designados a ele. Não pode criar projetos nem usuários.'}
+                : 'Só acompanha os projetos designados a ele. Não pode criar usuários.'}
             </p>
           </div>
 
@@ -346,18 +351,30 @@ function NovoUsuarioDialog({
                 value={secretariaFiltroId}
                 onChange={(next) => {
                   setSecretariaFiltroId(next)
-                  setAlvoId('')
+                  setProjetoIds([])
                 }}
               />
 
-              <div className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <Label htmlFor="novo-usuario-projeto">Projeto</Label>
-                <Select value={alvoId} onValueChange={(value) => setAlvoId(value ?? '')} disabled={!secretariaFiltroId}>
+                <Select
+                  multiple
+                  value={projetoIds}
+                  onValueChange={(values) => setProjetoIds(values)}
+                  disabled={!secretariaFiltroId}
+                >
                   <SelectTrigger id="novo-usuario-projeto" className="w-full">
                     <SelectValue
                       placeholder={secretariaFiltroId ? 'Selecione o projeto' : 'Selecione a secretaria primeiro'}
                     >
-                      {(value: string | null) => (value ? projetosDaSecretaria.find((p) => String(p.id) === value)?.nome : null)}
+                      {(values: string[]) =>
+                        values.length > 0
+                          ? values
+                              .map((v) => projetosDaSecretaria.find((p) => String(p.id) === v)?.nome)
+                              .filter(Boolean)
+                              .join(', ')
+                          : null
+                      }
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -400,7 +417,7 @@ function NovoUsuarioDialog({
 
           <Button
             type="submit"
-            disabled={isPending || !alvoId || !username.trim() || !email.trim()}
+            disabled={isPending || !secretariaEscolhida || !username.trim() || !email.trim()}
             className="mt-1 gap-1.5"
           >
             <KeyRound className="size-3.5" />
@@ -605,7 +622,7 @@ function NovoSuperAdminDialog({
         <DialogHeader>
           <DialogTitle>Novo usuário supremo</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="novo-supremo-nome">Usuário de acesso</Label>
             <Input id="novo-supremo-nome" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Ex.: viceprefeita" required />

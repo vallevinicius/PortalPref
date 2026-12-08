@@ -57,11 +57,15 @@ export async function createProjeto(
       throw new UnauthorizedError('Você só pode criar projetos na sua secretaria.')
     }
   } else {
-    // projeto_admin: a secretaria é sempre a mesma dos projetos que ele já é responsável.
-    const projetoExistente = session.projetoIds[0]
-      ? await prisma.projeto.findUnique({ where: { id: session.projetoIds[0] }, select: { secretariaId: true } })
-      : null
-    targetSecretariaId = projetoExistente?.secretariaId ?? null
+    // projeto_admin: a secretaria é a vinculada à conta dele (ou, em contas antigas, a dos projetos que ele já é responsável).
+    if (session.secretariaId) {
+      targetSecretariaId = session.secretariaId
+    } else {
+      const projetoExistente = session.projetoIds[0]
+        ? await prisma.projeto.findUnique({ where: { id: session.projetoIds[0] }, select: { secretariaId: true } })
+        : null
+      targetSecretariaId = projetoExistente?.secretariaId ?? null
+    }
   }
 
   if (!targetSecretariaId) {

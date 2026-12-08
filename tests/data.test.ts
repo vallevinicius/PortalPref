@@ -182,7 +182,8 @@ describe('lib/data', () => {
       expect.objectContaining({
         where: {
           role: 'projeto_admin',
-          projetosResponsavel: { some: {}, every: { projeto: { secretariaId: 7 } } },
+          projetosResponsavel: { every: { projeto: { secretariaId: 7 } } },
+          OR: [{ secretariaId: 7 }, { secretariaId: null, projetosResponsavel: { some: {} } }],
         },
       }),
     )
@@ -357,7 +358,11 @@ describe('lib/data', () => {
       { id: 41, username: 'maria.livre', projetos_atuais: [] },
     ])
     expect(prismaMock.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { role: 'projeto_admin', projetosResponsavel: { every: { projeto: { secretariaId: 10 } } } },
+      where: {
+        role: 'projeto_admin',
+        projetosResponsavel: { every: { projeto: { secretariaId: 10 } } },
+        OR: [{ secretariaId: 10 }, { secretariaId: null }],
+      },
     }))
   })
 

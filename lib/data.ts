@@ -235,6 +235,7 @@ export async function getAssignableProjetoUsers(secretariaId: number): Promise<A
     where: {
       role: UserRole.projeto_admin,
       projetosResponsavel: { every: { projeto: { secretariaId } } },
+      OR: [{ secretariaId }, { secretariaId: null }],
     },
     orderBy: { username: 'asc' },
     select: {
@@ -321,15 +322,17 @@ export async function getSuperAdmins(): Promise<SuperAdmin[]> {
 }
 
 // Sem secretariaId: lista todos os secretários e responsáveis de projeto (visão da prefeita).
-// Com secretariaId: lista só os responsáveis de projeto cujos projetos são todos dessa secretaria
-// (visão do secretário, que só pode gerenciar gente da própria pasta).
+// Com secretariaId: lista só os responsáveis de projeto dessa secretaria, inclusive os que
+// ainda não têm projeto (visão do secretário, que só pode gerenciar gente da própria pasta).
+// Contas antigas sem secretaria gravada entram pela secretaria dos projetos que já têm.
 export async function getAllUsers(secretariaId?: number): Promise<UsuarioResumo[]> {
   const users = await prisma.user.findMany({
     where:
       secretariaId !== undefined
         ? {
             role: UserRole.projeto_admin,
-            projetosResponsavel: { some: {}, every: { projeto: { secretariaId } } },
+            projetosResponsavel: { every: { projeto: { secretariaId } } },
+            OR: [{ secretariaId }, { secretariaId: null, projetosResponsavel: { some: {} } }],
           }
         : { role: { in: [UserRole.secretaria_admin, UserRole.projeto_admin] } },
     orderBy: [{ username: 'asc' }],
@@ -349,14 +352,13 @@ export async function getAllUsers(secretariaId?: number): Promise<UsuarioResumo[
 
   return users.map((user) => {
     const primeiroProjeto = user.projetosResponsavel[0]?.projeto ?? null
-    const ehSecretario = user.role === UserRole.secretaria_admin
     return {
       id: user.id,
       username: user.username,
       email: user.email,
       role: user.role as 'secretaria_admin' | 'projeto_admin',
-      secretaria_id: ehSecretario ? user.secretariaId : (primeiroProjeto?.secretariaId ?? null),
-      secretaria_nome: ehSecretario ? (user.secretaria?.nome ?? null) : (primeiroProjeto?.secretaria.nome ?? null),
+      secretaria_id: user.secretariaId ?? primeiroProjeto?.secretariaId ?? null,
+      secretaria_nome: user.secretaria?.nome ?? primeiroProjeto?.secretaria.nome ?? null,
       projetos: user.projetosResponsavel.map((link) => ({ id: link.projeto.id, nome: link.projeto.nome })),
     }
   })

@@ -165,23 +165,22 @@ function NovoUsuarioProjetoDialog({
   onCreated: (credential: Credential) => void
 }) {
   const router = useRouter()
-  const [projetoId, setProjetoId] = useState('')
+  const [projetoIds, setProjetoIds] = useState<string[]>([])
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [isPending, startTransition] = useTransition()
 
   function resetForm() {
-    setProjetoId('')
+    setProjetoIds([])
     setUsername('')
     setEmail('')
   }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
-    if (!projetoId) return
     startTransition(async () => {
       try {
-        const credential = await createProjetoUser(username, email, Number(projetoId))
+        const credential = await createProjetoUser(username, email, null, projetoIds.map(Number))
         resetForm()
         onOpenChange(false)
         onCreated(credential)
@@ -205,13 +204,20 @@ function NovoUsuarioProjetoDialog({
         <DialogHeader>
           <DialogTitle>Novo usuário</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor="novo-usuario-projeto-secretaria">Projeto</Label>
-            <Select value={projetoId} onValueChange={(value) => setProjetoId(value ?? '')}>
+            <Select multiple value={projetoIds} onValueChange={(values) => setProjetoIds(values)}>
               <SelectTrigger id="novo-usuario-projeto-secretaria" className="w-full">
                 <SelectValue placeholder="Selecione o projeto">
-                  {(value: string | null) => (value ? projetos.find((p) => String(p.id) === value)?.nome : null)}
+                  {(values: string[]) =>
+                    values.length > 0
+                      ? values
+                          .map((v) => projetos.find((p) => String(p.id) === v)?.nome)
+                          .filter(Boolean)
+                          .join(', ')
+                      : null
+                  }
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -223,7 +229,7 @@ function NovoUsuarioProjetoDialog({
               </SelectContent>
             </Select>
             {projetos.length === 0 && (
-              <p className="text-xs text-muted-foreground">Crie um projeto primeiro para poder designar um responsável.</p>
+              <p className="text-xs text-muted-foreground">Nenhum projeto cadastrado ainda nesta secretaria.</p>
             )}
           </div>
 
@@ -250,7 +256,7 @@ function NovoUsuarioProjetoDialog({
             />
           </div>
 
-          <Button type="submit" disabled={isPending || !projetoId || !username.trim() || !email.trim()} className="mt-1">
+          <Button type="submit" disabled={isPending || !username.trim() || !email.trim()} className="mt-1">
             {isPending ? 'Criando...' : 'Criar usuário + gerar senha'}
           </Button>
         </form>
